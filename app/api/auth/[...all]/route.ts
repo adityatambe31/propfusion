@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth/auth";
+import { auth, authConfigurationError } from "@/lib/auth/auth";
 import { toNextJsHandler } from "better-auth/next-js";
 import { NextRequest } from "next/server";
 
@@ -42,22 +42,21 @@ function logAuthResponse(request: NextRequest, response: Response, method: "GET"
 	});
 }
 
-export async function GET(request: NextRequest) {
+async function handleAuthRequest(request: NextRequest, method: "GET" | "POST") {
 	if (!handler) {
-		return new Response("Auth is unavailable without MONGODB_URI", { status: 503 });
+		console.error("[AUTH] Authentication unavailable:", authConfigurationError);
+		return Response.json({ message: "Authentication is temporarily unavailable." }, { status: 503 });
 	}
-	logAuthRequest(request, "GET");
-	const response = await handler.GET(request);
-	logAuthResponse(request, response, "GET");
+	logAuthRequest(request, method);
+	const response = await handler[method](request);
+	logAuthResponse(request, response, method);
 	return response;
 }
 
+export async function GET(request: NextRequest) {
+	return handleAuthRequest(request, "GET");
+}
+
 export async function POST(request: NextRequest) {
-	if (!handler) {
-		return new Response("Auth is unavailable without MONGODB_URI", { status: 503 });
-	}
-	logAuthRequest(request, "POST");
-	const response = await handler.POST(request);
-	logAuthResponse(request, response, "POST");
-	return response;
+	return handleAuthRequest(request, "POST");
 }

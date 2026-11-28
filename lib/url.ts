@@ -8,6 +8,21 @@ function normalizeURL(url: string) {
   return url.replace(/\/$/, "");
 }
 
+export function resolveAuthURL() {
+  const deploymentURL = process.env.VERCEL_URL;
+  const previewURL = process.env.VERCEL_ENV === "preview" && deploymentURL;
+  const productionURL = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const vercelHost = productionURL || deploymentURL;
+
+  return (
+    process.env.BETTER_AUTH_URL ||
+    (previewURL && `https://${previewURL}`) ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (vercelHost && `https://${vercelHost}`) ||
+    "http://localhost:3000"
+  );
+}
+
 export function resolveAppURL({
   browserOrigin,
   requestOrigin,

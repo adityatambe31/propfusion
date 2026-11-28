@@ -36,4 +36,11 @@ Key configuration: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT
 
 ## Production troubleshooting
 
-For the reported login HTTP 500, inspect the failing Network request and matching Vercel runtime log. Verify database connectivity, `BETTER_AUTH_URL`, trusted origins, and Better Auth initialization. Never paste credentials, cookies or tokens into issues.
+In Vercel, set these variables for the deployment environment you are testing:
+
+- `MONGODB_URI` for the database the deployment should connect to. Set `MONGODB_DB_NAME` if your accounts are stored outside the default `propfusion` database.
+- `BETTER_AUTH_SECRET` with the deployment's existing secret, or a newly generated secret for a first deployment.
+- `BETTER_AUTH_URL` with the full HTTPS origin you use to sign in, such as `https://app.example.com`. For previews that use Vercel's generated deployment URL, leave this unset in the Preview environment so it can be inferred.
+- `NEXT_PUBLIC_APP_URL` with the corresponding public app URL for application links.
+
+Redeploy after changing environment variables. If login still fails, use Vercel Runtime Logs to inspect the failing request, typically `POST /api/auth/sign-in/email` or `GET /api/auth/user-access`. If the error is a MongoDB connection timeout, check whether the deployment can reach the cluster and is allowed by its network access rules. Share only the request path, status and redacted error when asking for help.

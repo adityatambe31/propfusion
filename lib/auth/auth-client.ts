@@ -1,18 +1,8 @@
 import { createAuthClient } from "better-auth/react";
 import { twoFactorClient } from "better-auth/client/plugins";
-import { resolveAppURL } from "@/lib/url";
-
-const envBaseURL = process.env.NEXT_PUBLIC_APP_URL;
-const browserOrigin =
-  typeof window !== "undefined" ? window.location.origin : undefined;
-
-const resolvedBaseURL = resolveAppURL({
-  browserOrigin,
-  requestOrigin: envBaseURL,
-});
 
 export const authClient = createAuthClient({
-  baseURL: resolvedBaseURL,
+  baseURL: typeof window === "undefined" ? undefined : window.location.origin,
   plugins: [
     twoFactorClient({
       onTwoFactorRedirect() {

@@ -4,7 +4,7 @@ import { getAuthDb } from "@/lib/db/mongodb";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { twoFactor } from "better-auth/plugins";
 import { Resend } from "resend";
-import { resolveAppURL } from "@/lib/url";
+import { resolveAuthURL } from "@/lib/url";
 
 const fromEmail = process.env.RESEND_FROM_EMAIL || "PropFusion <onboarding@resend.dev>";
 
@@ -36,12 +36,10 @@ async function sendTransactionalEmail({
 }
 
 function createPropFusionAuth(db: Db) {
-  const appBaseURL = resolveAppURL();
   return betterAuth({
     database: mongodbAdapter(db),
     appName: "PropFusion",
-    baseURL: appBaseURL,
-    trustedOrigins: [appBaseURL],
+    baseURL: resolveAuthURL(),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 6,
@@ -175,14 +173,19 @@ function createPropFusionAuth(db: Db) {
   });
 }
 
-// Keep authentication optional when builds run without MongoDB settings.
-// Runtime auth endpoints already return 503 when authentication is unavailable.
-const authInstance = process.env.MONGODB_URI
-  ? createPropFusionAuth(getAuthDb())
-  : undefined;
+// Builds can run without runtime credentials.
+export const authConfigurationError = !process.env.MONGODB_URI
+  ? "MONGODB_URI is missing"
+  : process.env.NODE_ENV === "production" &&
+      !process.env.BETTER_AUTH_SECRET &&
+      !process.env.BETTER_AUTH_SECRETS &&
+      !process.env.AUTH_SECRET
+    ? "BETTER_AUTH_SECRET is missing"
+    : null;
 
-// Better Auth's adapter accepts a MongoDB Db object before the client connects.
-// The shared connection is started by the MongoDB utility when MONGODB_URI is set.
+const authInstance = authConfigurationError
+  ? undefined
+  : createPropFusionAuth(getAuthDb());
 
 // All API routes import auth directly; keep its precise plugin-aware type.
 // When unconfigured, the existing auth route handles the missing instance.
