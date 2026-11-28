@@ -1,18 +1,20 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { aggregate } = vi.hoisted(() => ({
+const { aggregate, getDb } = vi.hoisted(() => ({
   aggregate: vi.fn(() => ({ toArray: async () => [] })),
+  getDb: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/db/mongodb", () => ({
   getAuthDb: () => ({ collection: () => ({ aggregate }) }),
+  getDb,
 }));
 
-function signInRequest(origin: string) {
+function signInRequest(origin: string, ip = "192.0.2.1") {
   return new NextRequest(`${origin}/api/auth/sign-in/email`, {
     method: "POST",
-    headers: { origin, "content-type": "application/json" },
+    headers: { origin, "content-type": "application/json", "x-forwarded-for": ip },
     body: JSON.stringify({
       email: "missing@example.com",
       password: "test-password",
@@ -70,6 +72,42 @@ describe("deployed email sign-in", () => {
 
     expect(response.status).toBe(503);
     expect(log).toHaveBeenCalledWith("[AUTH] Authentication unavailable:", "BETTER_AUTH_SECRET is missing");
+    expect(aggregate).not.toHaveBeenCalled();
+  });
+
+  it("reconnects on a later sign-in after a connection failure", async () => {
+    const origin = "https://propfusion.example";
+    vi.stubEnv("BETTER_AUTH_URL", origin);
+    getDb.mockRejectedValueOnce(new Error("Topology is closed"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { POST } = await import("@/app/api/auth/[...all]/route");
+
+    expect((await POST(signInRequest(origin, "192.0.2.2"))).status).toBe(503);
+    expect(log).toHaveBeenCalled();
+    expect(aggregate).not.toHaveBeenCalled();
+
+    expect((await POST(signInRequest(origin, "192.0.2.2"))).status).toBe(401);
+    expect(getDb).toHaveBeenCalledTimes(2);
+    expect(aggregate).toHaveBeenCalled();
+  });
+
+  it("stops sign-up before database writes when a connection cannot open", async () => {
+    const origin = "https://propfusion.example";
+    vi.stubEnv("BETTER_AUTH_URL", origin);
+    getDb.mockRejectedValueOnce(new Error("Topology is closed"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { POST } = await import("@/app/api/auth/[...all]/route");
+    const request = new NextRequest(`${origin}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Test User",
+        email: "missing@example.com",
+        password: "test-password",
+      }),
+    });
+
+    expect((await POST(request)).status).toBe(503);
     expect(aggregate).not.toHaveBeenCalled();
   });
 });

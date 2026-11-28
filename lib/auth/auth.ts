@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { Db } from "mongodb";
-import { getAuthDb } from "@/lib/db/mongodb";
+import { getAuthDb, getDb } from "@/lib/db/mongodb";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { twoFactor } from "better-auth/plugins";
 import { Resend } from "resend";
@@ -40,6 +41,22 @@ function createPropFusionAuth(db: Db) {
     database: mongodbAdapter(db),
     appName: "PropFusion",
     baseURL: resolveAuthURL(),
+    hooks: {
+      before: createAuthMiddleware(async ({ path }) => {
+        if (path !== "/sign-in/email" && path !== "/sign-up/email") return;
+
+        // An implicit connection failure can leave a closed topology on this
+        // client. An explicit connect can reopen it before auth reads or writes.
+        try {
+          await getDb();
+        } catch (error) {
+          console.error("[AUTH] MongoDB connection failed:", error);
+          throw new APIError("SERVICE_UNAVAILABLE", {
+            message: "Authentication is temporarily unavailable. Please try again.",
+          });
+        }
+      }),
+    },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 6,
